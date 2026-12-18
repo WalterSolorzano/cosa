@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Hoja de horas</title>
+<meta name="claude:search" content="Tabla blanca y grande de control de horas de trabajadores, con muchas filas hacia abajo. Calcula horas normales y extras desde la hora de inicio y fin, guarda nombres y empresas y exporta a Excel con fórmulas. Parecida a una hoja de cálculo o planilla.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);background:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#111;font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#fff;z-index:10}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}
+.bar h1{font-size:17px;margin:0 8px 0 0;font-weight:700}
+button,input{font:inherit;color:#111}
+button{height:34px;padding:0 12px;border:1px solid #d6d6d6;background:#fff;border-radius:6px;cursor:pointer}
+button.pri{background:#111;color:#fff;border-color:#111}
+button:focus-visible,input:focus{outline:2px solid #2563eb;outline-offset:-2px}
+.sp{flex:1}
+#fecha{height:34px;border:1px solid #d6d6d6;border-radius:6px;padding:0 8px}
+#aj{display:none;gap:14px;flex-wrap:wrap;align-items:end;padding:0 12px 10px;border-bottom:1px solid #e5e5e5}
+#aj.on{display:flex}
+#aj label{font-size:12px;color:#666}
+#aj input{display:block;height:32px;width:110px;border:1px solid #d6d6d6;border-radius:6px;padding:0 8px;margin-top:2px}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px}
+th{position:sticky;top:env(safe-area-inset-top,0px);background:#fff;z-index:2;text-align:left;font-weight:700;font-size:13px;padding:9px 8px;border-top:1px solid #111;border-bottom:2px solid #111}
+td{border-bottom:1px solid #e8e8e8;padding:0;height:38px}
+td input{width:100%;height:37px;border:0;background:transparent;padding:0 8px;min-width:0}
+td.k{width:38px;text-align:center;color:#aaa;font-size:12px}
+td.t input{text-align:center}
+.c1{width:28%}.c2{width:24%}.c3,.c4{width:108px}.c5,.c6{width:84px}.c7{width:36px}
+td.n,td.x,th.n,th.x{text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
+td.x.on{background:#fff1d6;color:#9a5000}
+td.x{color:#bbb}
+.del{border:0;height:37px;width:36px;padding:0;color:#bbb;background:transparent;font-size:16px}
+.del:hover{color:#111}
+tfoot td{position:sticky;bottom:0;background:#fff;border-top:2px solid #111;border-bottom:0;font-weight:700;height:44px;padding-bottom:env(safe-area-inset-bottom,0px)}
+tfoot td:first-child{padding-left:12px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(64px + env(safe-area-inset-bottom,0px));background:#111;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:20}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="bar">
+ <h1>Horas</h1>
+ <input type="date" id="fecha" aria-label="Fecha">
+ <button class="pri" id="b1">+ Fila</button>
+ <button id="b10">+ 10</button>
+ <span class="sp"></span>
+ <button id="baj">Ajustes</button>
+ <button class="pri" id="bxl">Excel</button>
+</div>
+<div id="aj">
+ <label>Inicio<input type="time" id="c-ini"></label>
+ <label>Normales (cálculo)<input type="number" id="c-tope" min="1" max="24" step="0.5"></label>
+ <label>Normales (en hoja)<input type="number" id="c-hoja" min="1" max="24" step="0.5"></label>
+ <button id="bteam">Cargar equipo guardado</button>
+ <button id="bclear">Vaciar hoja</button>
+</div>
+
+<div class="wrap">
+<table>
+ <thead><tr><th></th><th class="c1">Nombre</th><th class="c2">Empresa</th><th class="c3">Inicio</th><th class="c4">Fin</th><th class="c5 n">Normales</th><th class="c6 x">Extras</th><th class="c7"></th></tr></thead>
+ <tbody id="rows"></tbody>
+ <tfoot><tr><td colspan="5">Total</td><td class="n" id="t-n" style="text-align:center">0</td><td class="x" id="t-x" style="text-align:center">0</td><td></td></tr></tfoot>
+</table>
+</div>
+
+<datalist id="dn"></datalist><datalist id="de"></datalist>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+const KEY='hoja-horas-v1',$=s=>document.querySelector(s);
+const hoy=()=>new Date().toLocaleDateString('en-CA');
+let S={people:[],emp:[],cfg:{ini:'05:00',tope:9,hoja:8},sheets:{},date:hoy()};
+try{const g=localStorage.getItem(KEY);if(g){const p=JSON.parse(g);S=Object.assign(S,p);S.cfg=Object.assign({ini:'05:00',tope:9,hoja:8},p.cfg||{});S.date=hoy();}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const rows=()=>S.sheets[S.date]||(S.sheets[S.date]=[]);
+const tm=v=>{const[a,b]=v.split(':').map(Number);return a*60+b};
+const fm=n=>n==null?'':String(Math.round(n*100)/100).replace('.',',');
+function calc(r){
+ if(!r.i||!r.f)return null;
+ const t=((tm(r.f)-tm(r.i)+1440)%1440)/60,{tope,hoja}=S.cfg;
+ return{t,n:Math.min(t,tope,hoja),x:Math.max(0,t-tope)};
+}
+let tt;const toast=m=>{const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2400)};
+const blank=(e='')=>({n:'',e,i:S.cfg.ini,f:''});
+
+function build(focus){
+ const box=$('#rows');box.textContent='';
+ rows().forEach((r,k)=>{
+  const tr=document.createElement('tr');tr.dataset.k=k;
+  tr.innerHTML='<td class="k">'+(k+1)+'</td><td><input data-f="n" list="dn" autocomplete="off" aria-label="Nombre"></td>'+
+  '<td><input data-f="e" list="de" autocomplete="off" aria-label="Empresa"></td>'+
+  '<td class="t"><input type="time" data-f="i" aria-label="Hora inicio"></td><td class="t"><input type="time" data-f="f" aria-label="Hora fin"></td>'+
+  '<td class="n"></td><td class="x"></td><td><button class="del" title="Quitar fila" aria-label="Quitar fila">×</button></td>';
+  ['n','e','i','f'].forEach(f=>tr.querySelector('[data-f="'+f+'"]').value=r[f]||'');
+  box.appendChild(tr);
+ });
+ refresh();
+ if(focus){const l=box.lastElementChild;l&&l.querySelector('[data-f="n"]').focus();}
+}
+function refresh(){
+ let n=0,x=0;
+ document.querySelectorAll('#rows tr').forEach(tr=>{
+  const c=calc(rows()[tr.dataset.k]),a=tr.querySelector('.n'),b=tr.querySelector('.x');
+  a.textContent=c?fm(c.n):'';b.textContent=c?fm(c.x):'';b.classList.toggle('on',!!c&&c.x>0);
+  if(c){n+=c.n;x+=c.x;}
+ });
+ $('#t-n').textContent=fm(n)||'0';$('#t-x').textContent=fm(x)||'0';
+}
+function lists(){
+ $('#dn').textContent='';$('#de').textContent='';
+ S.people.forEach(p=>{const o=document.createElement('option');o.value=p.n;$('#dn').appendChild(o);});
+ S.emp.forEach(e=>{const o=document.createElement('option');o.value=e;$('#de').appendChild(o);});
+}
+function learn(r){
+ const n=(r.n||'').trim(),e=(r.e||'').trim();
+ if(e&&!S.emp.some(x=>x.toLowerCase()===e.toLowerCase())){S.emp.push(e);S.emp.sort();}
+ if(n){
+  const p=S.people.find(p=>p.n.toLowerCase()===n.toLowerCase());
+  if(!p){S.people.push({n,e});S.people.sort((a,b)=>a.n.localeCompare(b.n,'es'));}
+  else if(e)p.e=e;
+ }
+ lists();
+}
+function add(k,focus=true){
+ const R=rows();
+ for(let j=0;j<k;j++){const last=R[R.length-1];R.push(blank(last?last.e:''));}
+ save();build(focus);
+}
+
+const body=$('#rows');
+body.addEventListener('input',e=>{
+ const tr=e.target.closest('tr');if(!tr||!e.target.dataset.f)return;
+ rows()[tr.dataset.k][e.target.dataset.f]=e.target.value;save();refresh();
+});
+body.addEventListener('change',e=>{
+ const tr=e.target.closest('tr'),f=e.target.dataset.f;if(!tr||!f)return;
+ const r=rows()[tr.dataset.k];
+ if(f==='n'){
+  const p=S.people.find(p=>p.n.toLowerCase()===r.n.trim().toLowerCase());
+  if(p){r.n=p.n;e.target.value=p.n;if(!r.e&&p.e){r.e=p.e;tr.querySelector('[data-f="e"]').value=p.e;}}
+ }
+ if(f==='n'||f==='e')learn(r);
+ save();
+});
+body.addEventListener('click',e=>{
+ if(!e.target.classList.contains('del'))return;
+ rows().splice(+e.target.closest('tr').dataset.k,1);save();build();
+});
+body.addEventListener('keydown',e=>{
+ if(e.key!=='Enter'||!e.target.dataset.f)return;
+ const tr=e.target.closest('tr'),k=+tr.dataset.k,f=e.target.dataset.f;
+ if(f!=='f'){const order=['n','e','i','f'],nx=tr.querySelector('[data-f="'+order[order.indexOf(f)+1]+'"]');nx&&nx.focus();return;}
+ if(k===rows().length-1)add(1);
+ else{const nx=body.children[k+1];nx&&nx.querySelector('[data-f="n"]').focus();}
+});
+
+$('#b1').onclick=()=>add(1);
+$('#b10').onclick=()=>add(10,false);
+$('#baj').onclick=()=>$('#aj').classList.toggle('on');
+$('#bteam').onclick=()=>{
+ if(!S.people.length){toast('Aún no hay personas guardadas');return;}
+ const R=rows(),have=new Set(R.map(r=>r.n.trim().toLowerCase()));let c=0;
+ S.people.forEach(p=>{if(!have.has(p.n.toLowerCase())){
+  const i=R.findIndex(r=>!r.n.trim()&&!r.f);
+  const row={n:p.n,e:p.e,i:S.cfg.ini,f:''};
+  if(i>=0)R[i]=row;else R.push(row);c++;}});
+ save();build();toast(c?c+' personas añadidas':'Todas ya están en la hoja');
+};
+let ct;$('#bclear').onclick=function(){
+ if(this.dataset.s){S.sheets[S.date]=[];delete this.dataset.s;this.textContent='Vaciar hoja';rows();fill();save();build();return;}
+ this.dataset.s=1;this.textContent='Toca de nuevo';clearTimeout(ct);
+ ct=setTimeout(()=>{delete this.dataset.s;this.textContent='Vaciar hoja'},3000);
+};
+function fill(){const R=rows();while(R.length<30)R.push(blank());}
+$('#fecha').value=S.date;
+$('#fecha').onchange=e=>{if(!e.target.value)return;S.date=e.target.value;fill();save();build();};
+$('#c-ini').value=S.cfg.ini;$('#c-tope').value=S.cfg.tope;$('#c-hoja').value=S.cfg.hoja;
+[['c-ini','ini'],['c-tope','tope'],['c-hoja','hoja']].forEach(([id,k])=>{
+ $('#'+id).addEventListener('input',e=>{
+  const v=k==='ini'?e.target.value:parseFloat(e.target.value);
+  if(!v)return;S.cfg[k]=v;save();refresh();
+ });
+});
+
+async function exportar(){
+ if(typeof ExcelJS==='undefined'){toast('No se pudo cargar el exportador');return;}
+ const R=rows(),N=Math.max(R.length,30),r0=7,rl=r0+N-1,rt=rl+1;
+ const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Horas',{views:[{state:'frozen',ySplit:6}]});
+ ws.columns=[{width:26},{width:24},{width:11},{width:11},{width:13},{width:16},{width:15}];
+ const navy='FF111111',line={style:'thin',color:{argb:'FFD6D6D6'}},bd={top:line,left:line,bottom:line,right:line};
+ ws.mergeCells('A1:G1');ws.getCell('A1').value='Control de horas';
+ ws.getCell('A1').font={name:'Calibri',size:18,bold:true};ws.getRow(1).height=30;
+ [['Fecha',S.date],['Tope horas normales (cálculo)',S.cfg.tope],['Horas normales mostradas en hoja',S.cfg.hoja]].forEach((l,i)=>{
+  const r=2+i;ws.getCell('A'+r).value=l[0];ws.getCell('A'+r).font={bold:true,color:{argb:'FF666666'}};
+  const c=ws.getCell('B'+r);c.value=l[1];c.alignment={horizontal:'left'};
+  if(i>0){c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF4D6'}};c.font={bold:true,color:{argb:'FF0000FF'}};c.border=bd;c.numFmt='0.0';}});
+ ws.getCell('C3').value='← cambia estos valores y todo se recalcula';ws.getCell('C3').font={italic:true,size:9,color:{argb:'FF666666'}};
+ ['Nombre','Empresa','Hora inicio','Hora fin','Total horas','Horas normales','Horas extras'].forEach((h,i)=>{
+  const c=ws.getRow(6).getCell(i+1);c.value=h;c.font={bold:true,color:{argb:'FFFFFFFF'}};
+  c.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};c.alignment={horizontal:i>1?'center':'left',vertical:'middle'};c.border=bd;});
+ ws.getRow(6).height=24;
+ for(let k=0;k<N;k++){
+  const r=r0+k,d=R[k]||{},c=d.i&&d.f?calc(d):null,row=ws.getRow(r);
+  row.getCell(1).value=d.n||null;row.getCell(2).value=d.e||null;
+  row.getCell(3).value=d.i&&d.f?tm(d.i)/1440:null;row.getCell(4).value=d.f?tm(d.f)/1440:null;
+  row.getCell(5).value={formula:`IF(OR(C${r}="",D${r}=""),"",ROUND(MOD(D${r}-C${r},1)*24,2))`,result:c?Math.round(c.t*100)/100:''};
+  row.getCell(6).value={formula:`IF(E${r}="","",MIN(E${r},$B$3,$B$4))`,result:c?c.n:''};
+  row.getCell(7).value={formula:`IF(E${r}="","",MAX(0,E${r}-$B$3))`,result:c?c.x:''};
+  for(let i=1;i<=7;i++){const cell=row.getCell(i);cell.border=bd;cell.font={name:'Calibri',size:11};if(i>2)cell.alignment={horizontal:'center'};}
+  row.getCell(3).numFmt='hh:mm';row.getCell(4).numFmt='hh:mm';
+  [5,6,7].forEach(i=>row.getCell(i).numFmt='0.00');
+  row.getCell(7).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF1D6'}};row.getCell(7).font={bold:true,color:{argb:'FF9A5000'}};
+ }
+ const tr=ws.getRow(rt);tr.getCell(1).value='Totales';
+ let sn=0,sx=0,st=0;R.forEach(r=>{const c=calc(r);if(c){st+=c.t;sn+=c.n;sx+=c.x;}});
+ [[5,st],[6,sn],[7,sx]].forEach(([i,v])=>{const L='EFG'[i-5];tr.getCell(i).value={formula:`SUM(${L}${r0}:${L}${rl})`,result:Math.round(v*100)/100};tr.getCell(i).numFmt='0.00';});
+ for(let i=1;i<=7;i++){const c=tr.getCell(i);c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};c.border=bd;if(i>2)c.alignment={horizontal:'center'};}
+ tr.height=22;
+ ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
+ const buf=await wb.xlsx.writeBuffer(),name='horas-'+S.date+'.xlsx';
+ const dl=window.claude&&claude.use?await claude.use('downloads'):null;
+ if(dl){try{await dl.save({filename:name,data:buf});toast('Excel listo');}catch(e){if(e&&e.code!=='declined')toast('No se pudo guardar el archivo');}}
+ else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=name;a.click();toast('Excel descargado');}
+}
+$('#bxl').onclick=()=>exportar().catch(()=>toast('Error al exportar'));
+
+lists();fill();build();
+</script>
+</body>
+</html>
