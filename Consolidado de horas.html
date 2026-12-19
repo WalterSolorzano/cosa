@@ -30,8 +30,8 @@ button:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}
 .wrap{overflow:auto;max-height:70vh;border-top:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;margin-top:8px}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 th{position:sticky;top:0;background:#fff;border-bottom:1px solid #d6d6d6;padding:8px 8px;text-align:right;font-weight:700;white-space:nowrap;z-index:2}
-th.grp{text-align:center;border-left:1px solid #e5e5e5}
-th.sub{top:31px;font-size:11px;font-weight:600;text-align:center;color:#555;border-bottom:2px solid #111}
+th.grp{text-align:center;border-left:1px solid #e5e5e5;min-width:120px;padding:8px 12px}
+th.sub{top:31px;font-size:11px;font-weight:600;text-align:center;color:#555;border-bottom:2px solid #111;min-width:120px;padding:7px 12px}
 th.grp+th.grp,th.sub{border-left:1px solid #e5e5e5}
 th.fix{left:0;text-align:left;z-index:3;min-width:150px}
 th.fix2{left:150px;text-align:left;z-index:3;min-width:170px;box-shadow:1px 0 0 #e5e5e5}
@@ -122,6 +122,7 @@ async function parseFile(file){
    else if(t==='horas extras'&&!hit.ext){hit.ext=c;found++}
    else if(t==='hora inicio'&&!hit.ini){hit.ini=c}
    else if(t==='hora fin'&&!hit.fin){hit.fin=c}
+   else if(t==='total horas'&&!hit.tot){hit.tot=c}
   }
   if(hit.n&&hit.e&&hit.norm&&hit.ext){hr=r;col=hit}
  }
@@ -147,17 +148,20 @@ async function parseFile(file){
   if(!name)continue;
   if(/^totales?$/i.test(name))break;
   const emp=String(val(row.getCell(col.e))||'').trim();
+  const iF=timeFrac(val(row.getCell(col.ini))),fF=timeFrac(val(row.getCell(col.fin)));
   let n=num(val(row.getCell(col.norm))),x=num(val(row.getCell(col.ext)));
+  let t=col.tot?num(val(row.getCell(col.tot))):null;
+  if(iF!=null&&fF!=null&&t==null)t=(((fF-iF)%1)+1)%1*24;
   if(n==null||x==null){
-   const i=timeFrac(val(row.getCell(col.ini))),f=timeFrac(val(row.getCell(col.fin)));
-   if(i!=null&&f!=null){
-    const t=(((f-i)%1)+1)%1*24;
+   if(t!=null){
     const top=tope==null?t:Math.min(t,tope);
     if(x==null)x=Math.max(0,t-(tope==null?t:tope));
     if(n==null)n=hoja==null?top:Math.min(top,hoja);
    }
   }
-  rows.push({n:name,e:emp,norm:n||0,ext:x||0});
+  if(iF==null&&fF==null&&n==null&&x==null)continue;
+  if(t==null&&(n!=null||x!=null))t=(n||0)+(x||0);
+  rows.push({n:name,e:emp,i:iF,f:fF,t:t,norm:n||0,ext:x||0});
  }
  if(!rows.length)throw new Error('El archivo no tiene trabajadores');
  return{date,rows};
@@ -245,32 +249,29 @@ async function exportar(){
  if(typeof ExcelJS==='undefined'){toast('No se pudo cargar el exportador');return}
  const {dates,workers}=consolidate();
  if(!files.length||!dates.length){toast('Carga al menos un Excel');return}
- const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Consolidado',{views:[{state:'frozen',xSplit:2,ySplit:5}]});
+ const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Consolidado',{views:[{state:'frozen',xSplit:2,ySplit:3}]});
  const total=2+dates.length*2,navy='FF111111',line={style:'thin',color:{argb:'FFD6D6D6'}},bd={top:line,left:line,bottom:line,right:line};
- const cw=[{width:24},{width:26}];
- dates.forEach(()=>cw.push({width:13},{width:12}));
+ const styleH=c=>{c.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=bd};
+ const cw=[{width:26},{width:28}];
+ dates.forEach(()=>cw.push({width:18},{width:17}));
  ws.columns=cw;
  const last=colL(total);
  ws.mergeCells('A1:'+last+'1');ws.getCell('A1').value='Consolidado de horas por trabajador';
- ws.getCell('A1').font={name:'Calibri',size:17,bold:true};ws.getRow(1).height=28;
- ws.mergeCells('A2:'+last+'2');ws.getCell('A2').value='Fechas: '+dates.join(', ')+'   ·   Trabajadores: '+workers.length;
- ws.getCell('A2').font={name:'Calibri',size:10,italic:true,color:{argb:'FF666666'}};
- ws.mergeCells('A3:'+last+'3');
- // header rows 4-5
- const styleH=c=>{c.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=bd};
- ws.getCell(4,1).value='Empresa';ws.getCell(4,2).value='Nombre';
+ ws.getCell('A1').font={name:'Calibri',size:17,bold:true};ws.getRow(1).height=30;
+ // header rows 2-3
+ ws.getCell(2,1).value='Empresa';ws.getCell(2,2).value='Nombre';
  for(let i=0;i<dates.length;i++){
   const c=3+i*2;
-  ws.getCell(4,c).value=dates[i];
-  ws.getCell(5,c).value='Horas normales';
-  ws.getCell(5,c+1).value='Horas extras';
+  ws.getCell(2,c).value=dates[i];
+  ws.getCell(3,c).value='Horas normales';
+  ws.getCell(3,c+1).value='Horas extras';
  }
- for(let r=4;r<=5;r++)for(let c=1;c<=total;c++)styleH(ws.getCell(r,c));
- ws.mergeCells('A4:A5');ws.mergeCells('B4:B5');
- for(let i=0;i<dates.length;i++){const c=colL(3+i*2);ws.mergeCells(c+'4:'+colL(4+i*2)+'4')}
- ws.getRow(4).height=22;ws.getRow(5).height=20;
+ for(let r=2;r<=3;r++)for(let c=1;c<=total;c++)styleH(ws.getCell(r,c));
+ ws.mergeCells('A2:A3');ws.mergeCells('B2:B3');
+ for(let i=0;i<dates.length;i++){const c=colL(3+i*2);ws.mergeCells(c+'2:'+colL(4+i*2)+'2')}
+ ws.getRow(2).height=24;ws.getRow(3).height=28;
  // worker rows
- const r0=6;
+ const r0=4;
  workers.forEach((w,k)=>{
   const r=r0+k,row=ws.getRow(r);
   row.getCell(1).value=w.e||null;row.getCell(2).value=w.n;
@@ -304,8 +305,51 @@ async function exportar(){
   cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};
   cell.alignment={horizontal:c>2?'center':'left',vertical:'middle'};
  }
- tr.height=22;
+ tr.height=24;
  ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
+
+ // second sheet: detail with entry/exit times
+ const wd=wb.addWorksheet('Detalle',{views:[{state:'frozen',ySplit:2}]});
+ wd.columns=[{width:13},{width:26},{width:28},{width:15},{width:15},{width:14},{width:18},{width:17}];
+ wd.mergeCells('A1:H1');wd.getCell('A1').value='Detalle de horas: entrada y salida por día';
+ wd.getCell('A1').font={name:'Calibri',size:17,bold:true};wd.getRow(1).height=30;
+ const hs=['Fecha','Empresa','Nombre','Hora entrada','Hora salida','Total horas','Horas normales','Horas extras'];
+ hs.forEach((h,i)=>{const cell=wd.getCell(2,i+1);cell.value=h;styleH(cell)});
+ wd.getRow(2).height=26;
+ const det=[];
+ files.forEach(f=>f.rows.forEach(r=>det.push({date:f.date,n:r.n,e:r.e,i:r.i,f:r.f,t:r.t,norm:r.norm,ext:r.ext})));
+ det.sort((a,b)=>a.date.localeCompare(b.date)||(a.e||'').localeCompare(b.e||'','es')||a.n.localeCompare(b.n,'es'));
+ det.forEach((d,k)=>{
+  const r=3+k,row=wd.getRow(r);
+  row.getCell(1).value=d.date;
+  row.getCell(2).value=d.e||null;
+  row.getCell(3).value=d.n;
+  row.getCell(4).value=d.i==null?null:d.i;row.getCell(4).numFmt='hh:mm';
+  row.getCell(5).value=d.f==null?null:d.f;row.getCell(5).numFmt='hh:mm';
+  row.getCell(6).value=d.t==null?null:Math.round(d.t*100)/100;
+  row.getCell(7).value=Math.round((d.norm||0)*100)/100;
+  row.getCell(8).value=Math.round((d.ext||0)*100)/100;
+  for(let c=1;c<=8;c++){
+   const cell=row.getCell(c);cell.border=bd;cell.font={name:'Calibri',size:11};
+   cell.alignment={horizontal:c<=3?'left':'center',vertical:'middle'};
+  }
+  row.getCell(6).numFmt='0.00';row.getCell(7).numFmt='0.00';row.getCell(8).numFmt='0.00';
+ });
+ const drt=3+det.length,dtr=wd.getRow(drt);
+ dtr.getCell(1).value='Total';wd.mergeCells('A'+drt+':C'+drt);
+ [6,7,8].forEach(c=>{
+  const L=colL(c),sum=det.reduce((a,d)=>a+(c===6?(d.t||0):c===7?(d.norm||0):(d.ext||0)),0);
+  dtr.getCell(c).value={formula:`SUM(${L}3:${L}${drt-1})`,result:Math.round(sum*100)/100};
+ });
+ for(let c=1;c<=8;c++){
+  const cell=dtr.getCell(c);cell.border=bd;cell.numFmt=c>=6?'0.00':undefined;
+  cell.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};
+  cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};
+  cell.alignment={horizontal:c>=6?'center':'left',vertical:'middle'};
+ }
+ dtr.height=24;
+ wd.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
+
  const buf=await wb.xlsx.writeBuffer();
  const range=dates.length>1?dates[0]+'_a_'+dates[dates.length-1]:dates[0];
  const name='consolidado-horas-'+range+'.xlsx';
