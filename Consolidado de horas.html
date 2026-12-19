@@ -309,43 +309,68 @@ async function exportar(){
  ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
 
  // second sheet: detail with entry/exit times
- const wd=wb.addWorksheet('Detalle',{views:[{state:'frozen',ySplit:2}]});
- wd.columns=[{width:13},{width:26},{width:28},{width:15},{width:15},{width:14},{width:18},{width:17}];
- wd.mergeCells('A1:H1');wd.getCell('A1').value='Detalle de horas: entrada y salida por día';
+ const wd=wb.addWorksheet('Detalle',{views:[{state:'frozen',xSplit:2,ySplit:3}]});
+ const perCols=5,dtot=2+dates.length*perCols,dlast=colL(dtot);
+ const dcw=[{width:26},{width:28}];
+ dates.forEach(()=>dcw.push({width:14},{width:14},{width:13},{width:17},{width:16}));
+ wd.columns=dcw;
+ wd.mergeCells('A1:'+dlast+'1');wd.getCell('A1').value='Detalle de horas: entrada y salida por día';
  wd.getCell('A1').font={name:'Calibri',size:17,bold:true};wd.getRow(1).height=30;
- const hs=['Fecha','Empresa','Nombre','Hora entrada','Hora salida','Total horas','Horas normales','Horas extras'];
- hs.forEach((h,i)=>{const cell=wd.getCell(2,i+1);cell.value=h;styleH(cell)});
- wd.getRow(2).height=26;
- const det=[];
- files.forEach(f=>f.rows.forEach(r=>det.push({date:f.date,n:r.n,e:r.e,i:r.i,f:r.f,t:r.t,norm:r.norm,ext:r.ext})));
- det.sort((a,b)=>a.date.localeCompare(b.date)||(a.e||'').localeCompare(b.e||'','es')||a.n.localeCompare(b.n,'es'));
- det.forEach((d,k)=>{
-  const r=3+k,row=wd.getRow(r);
-  row.getCell(1).value=d.date;
-  row.getCell(2).value=d.e||null;
-  row.getCell(3).value=d.n;
-  row.getCell(4).value=d.i==null?null:d.i;row.getCell(4).numFmt='hh:mm';
-  row.getCell(5).value=d.f==null?null:d.f;row.getCell(5).numFmt='hh:mm';
-  row.getCell(6).value=d.t==null?null:Math.round(d.t*100)/100;
-  row.getCell(7).value=Math.round((d.norm||0)*100)/100;
-  row.getCell(8).value=Math.round((d.ext||0)*100)/100;
-  for(let c=1;c<=8;c++){
-   const cell=row.getCell(c);cell.border=bd;cell.font={name:'Calibri',size:11};
-   cell.alignment={horizontal:c<=3?'left':'center',vertical:'middle'};
+ const dsubs=['Hora entrada','Hora salida','Total horas','Horas normales','Horas extras'];
+ wd.getCell(2,1).value='Empresa';wd.getCell(2,2).value='Nombre';
+ dates.forEach((d,i)=>{
+  const c=3+i*perCols;
+  wd.getCell(2,c).value=d;
+  dsubs.forEach((h,j)=>wd.getCell(3,c+j).value=h);
+ });
+ for(let r=2;r<=3;r++)for(let c=1;c<=dtot;c++)styleH(wd.getCell(r,c));
+ wd.mergeCells('A2:A3');wd.mergeCells('B2:B3');
+ for(let i=0;i<dates.length;i++){const c=colL(3+i*perCols);wd.mergeCells(c+'2:'+colL(2+i*perCols+perCols)+'2')}
+ wd.getRow(2).height=24;wd.getRow(3).height=28;
+ // aggregate detail per worker and date: earliest entry, latest exit, summed hours
+ const dmap=new Map();
+ files.forEach(f=>f.rows.forEach(r=>{
+  const k=norm(r.n)+'\u0000'+norm(r.e);
+  let w=dmap.get(k);if(!w){w={};dmap.set(k,w)}
+  let v=w[f.date];if(!v)v=w[f.date]={i:null,f:null,t:0,norm:0,ext:0};
+  if(r.i!=null&&(v.i==null||r.i<v.i))v.i=r.i;
+  if(r.f!=null&&(v.f==null||r.f>v.f))v.f=r.f;
+  v.t+=r.t||0;v.norm+=r.norm||0;v.ext+=r.ext||0;
+ }));
+ const dr0=4;
+ workers.forEach((w,k)=>{
+  const r=dr0+k,row=wd.getRow(r),dm=dmap.get(norm(w.n)+'\u0000'+norm(w.e))||{};
+  row.getCell(1).value=w.e||null;row.getCell(2).value=w.n;
+  for(let i=0;i<dates.length;i++){
+   const v=dm[dates[i]],c=3+i*perCols;
+   if(v){
+    row.getCell(c).value=v.i;row.getCell(c).numFmt='hh:mm';
+    row.getCell(c+1).value=v.f;row.getCell(c+1).numFmt='hh:mm';
+    row.getCell(c+2).value=Math.round(v.t*100)/100;row.getCell(c+2).numFmt='0.00';
+    row.getCell(c+3).value=Math.round(v.norm*100)/100;row.getCell(c+3).numFmt='0.00';
+    row.getCell(c+4).value=Math.round(v.ext*100)/100;row.getCell(c+4).numFmt='0.00';
+   }
   }
-  row.getCell(6).numFmt='0.00';row.getCell(7).numFmt='0.00';row.getCell(8).numFmt='0.00';
+  for(let c=1;c<=dtot;c++){
+   const cell=row.getCell(c);cell.border=bd;cell.font={name:'Calibri',size:11};
+   cell.alignment={horizontal:c<=2?'left':'center',vertical:'middle'};
+  }
  });
- const drt=3+det.length,dtr=wd.getRow(drt);
- dtr.getCell(1).value='Total';wd.mergeCells('A'+drt+':C'+drt);
- [6,7,8].forEach(c=>{
-  const L=colL(c),sum=det.reduce((a,d)=>a+(c===6?(d.t||0):c===7?(d.norm||0):(d.ext||0)),0);
-  dtr.getCell(c).value={formula:`SUM(${L}3:${L}${drt-1})`,result:Math.round(sum*100)/100};
- });
- for(let c=1;c<=8;c++){
-  const cell=dtr.getCell(c);cell.border=bd;cell.numFmt=c>=6?'0.00':undefined;
+ const drt=dr0+workers.length,dtr=wd.getRow(drt);
+ dtr.getCell(1).value='Total';wd.mergeCells('A'+drt+':B'+drt);
+ for(let i=0;i<dates.length;i++){
+  const c=3+i*perCols;
+  let st=0,sn=0,sx=0;
+  workers.forEach(w=>{const v=(dmap.get(norm(w.n)+'\u0000'+norm(w.e))||{})[dates[i]];if(v){st+=v.t;sn+=v.norm;sx+=v.ext}});
+  [[c+2,st],[c+3,sn],[c+4,sx]].forEach(([cc,val])=>{
+   const L=colL(cc);dtr.getCell(cc).value={formula:`SUM(${L}${dr0}:${L}${drt-1})`,result:Math.round(val*100)/100};
+  });
+ }
+ for(let c=1;c<=dtot;c++){
+  const cell=dtr.getCell(c);cell.border=bd;
   cell.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};
   cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};
-  cell.alignment={horizontal:c>=6?'center':'left',vertical:'middle'};
+  cell.alignment={horizontal:c<=2?'left':'center',vertical:'middle'};
  }
  dtr.height=24;
  wd.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
