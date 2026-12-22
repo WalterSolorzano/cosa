@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Consolidar horas</title>
-<meta name="claude:search" content="Consolida varios Excel de horas exportados por la hoja de horas de distintas fechas en un solo Excel. Filas por trabajador (empresa, nombre) y columnas agrupadas por fecha con horas normales y horas extras.">
+<meta name="claude:search" content="Consolida varios Excel de horas exportados por la hoja de horas de distintas fechas en un solo Excel. Primera hoja como la plantilla de tercerizado (semanas de lunes a domingo, turno, horas ordinarias y extras); segunda hoja Detalle con entrada, salida y horas por fecha.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px);background:#fff}
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #e5e5e5}
 .bar h1{font-size:17px;margin:0 8px 0 0;font-weight:700}
 button{height:34px;padding:0 12px;border:1px solid #d6d6d6;background:#fff;border-radius:6px;cursor:pointer;font:inherit;color:#111}
@@ -17,7 +18,7 @@ button.pri{background:#111;color:#fff;border-color:#111}
 button:disabled{opacity:.4;cursor:not-allowed}
 button:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}
 .sp{flex:1}
-#drop{margin:12px;border:2px dashed #ccc;border-radius:10px;padding:18px;text-align:center;color:#555}
+#drop{margin:12px;border:2px dashed #999;border-radius:10px;padding:18px;text-align:center;color:#555}
 #drop.over{border-color:#111;background:#f7f7f7}
 #drop b{color:#111}
 #files{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 4px}
@@ -25,24 +26,26 @@ button:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}
 .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
 .chip button{height:22px;width:22px;padding:0;border:0;border-radius:50%;font-size:14px;line-height:1;background:#f1f1f1}
 .chip button:hover{background:#e2e2e2}
-#msg{padding:0 12px;font-size:12px;color:#666;min-height:18px}
+#msg{padding:0 12px;font-size:12px;color:#555;min-height:18px}
 #msg.err{color:#b00020}
+#note{padding:0 12px;font-size:12px;color:#4a5d7a;min-height:18px}
 .wrap{overflow:auto;max-height:70vh;border-top:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;margin-top:8px}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 th{position:sticky;top:0;background:#fff;border-bottom:1px solid #d6d6d6;padding:8px 8px;text-align:right;font-weight:700;white-space:nowrap;z-index:2}
 th.grp{text-align:center;border-left:1px solid #e5e5e5;min-width:120px;padding:8px 12px}
-th.sub{top:31px;font-size:11px;font-weight:600;text-align:center;color:#555;border-bottom:2px solid #111;min-width:120px;padding:7px 12px}
+th.sub{top:31px;font-size:11px;font-weight:600;text-align:center;color:#444;border-bottom:2px solid #111;min-width:120px;padding:7px 12px}
 th.grp+th.grp,th.sub{border-left:1px solid #e5e5e5}
 th.fix{left:0;text-align:left;z-index:3;min-width:150px}
 th.fix2{left:150px;text-align:left;z-index:3;min-width:170px;box-shadow:1px 0 0 #e5e5e5}
 td{position:sticky;top:auto;border-bottom:1px solid #eee;padding:7px 8px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
 td.fix{left:0;background:#fff;text-align:left;z-index:1;border-right:0}
 td.fix2{left:150px;background:#fff;text-align:left;z-index:1;box-shadow:1px 0 0 #e5e5e5}
-td.zero{color:#bbb}
-td.x{color:#9a5000;font-weight:700}
+td.zero{color:#767676}
+td.x{color:#8a4500;font-weight:700}
+td.vac{color:#2f5d8a;font-weight:700;font-size:11px}
 tfoot td{position:sticky;bottom:0;top:auto;background:#fff;border-top:2px solid #111;font-weight:700;z-index:2}
 tfoot td.fix,tfoot td.fix2{z-index:3}
-.empty{padding:28px 12px;text-align:center;color:#888}
+.empty{padding:28px 12px;text-align:center;color:#777}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:#111;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:20}
 #toast.on{opacity:1}
 </style>
@@ -50,37 +53,40 @@ tfoot td.fix,tfoot td.fix2{z-index:3}
 <body>
 <div class="bar">
  <h1>Consolidar horas</h1>
- <input type="file" id="pick" accept=".xlsx" multiple hidden>
+ <input type="file" id="pick" accept=".xlsx" multiple hidden aria-label="Elegir archivos Excel de horas">
  <button class="pri" id="bpick">Elegir Excel</button>
  <button id="bclear" disabled>Quitar todos</button>
  <span class="sp"></span>
  <button class="pri" id="bxl" disabled>Descargar Excel</button>
 </div>
-<div id="drop">Arrastra aquí los Excel exportados por <b>Hoja de horas</b> (uno o varios, de distintas fechas) o usa <b>Elegir Excel</b>.</div>
+<div id="drop" role="region" aria-label="Zona para arrastrar archivos Excel">Arrastra aquí los Excel exportados por <b>Hoja de horas</b> (uno o varios, de distintas fechas) o usa <b>Elegir Excel</b>.</div>
 <div id="files"></div>
-<div id="msg"></div>
+<div id="msg" role="status" aria-live="polite"></div>
+<div id="note" role="status" aria-live="polite"></div>
 <div class="wrap">
  <div class="empty" id="empty">Aún no hay archivos cargados.</div>
  <table id="prev" hidden>
+  <caption class="sr">Vista previa consolidada de horas por trabajador y fecha</caption>
   <thead></thead><tbody></tbody><tfoot></tfoot>
  </table>
 </div>
-<div id="toast" role="status"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
 const $=s=>document.querySelector(s);
-const norm=s=>String(s==null?'':s).trim().toLowerCase();
+const norm=s=>String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
 const fmtN=v=>v==null?'':(Math.round(v*100)/100);
 let files=[],uid=0,tt;
 const toast=m=>{const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2400)};
 const msg=(m,err)=>{const e=$('#msg');e.textContent=m||'';e.classList.toggle('err',!!err)};
 const colL=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
 
+const isDate=v=>v instanceof Date||Object.prototype.toString.call(v)==='[object Date]';
 function val(c){
  if(!c)return null;
  let v=c.value;
- if(v&&typeof v==='object'&&!(v instanceof Date)){
+ if(v&&typeof v==='object'&&!isDate(v)){
   if('result' in v)v=v.result;
   else if('richText' in v)v=v.richText.map(t=>t.text).join('');
   else if('text' in v)v=v.text;
@@ -94,14 +100,33 @@ function num(v){
 }
 function timeFrac(v){
  if(typeof v==='number'&&isFinite(v))return v;
- if(v instanceof Date)return (v.getUTCHours()*60+v.getUTCMinutes())/1440;
+ if(isDate(v))return (v.getUTCHours()*60+v.getUTCMinutes())/1440;
  if(typeof v==='string'){const m=v.trim().match(/^(\d{1,2}):(\d{2})/);if(m)return(+m[1]*60+ +m[2])/1440}
  return null;
 }
 function isoDate(v){
- if(v instanceof Date&&!isNaN(v))return v.toISOString().slice(0,10);
+ if(isDate(v)&&!isNaN(v))return v.toISOString().slice(0,10);
  if(typeof v==='string'){const m=v.match(/(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0]}
  return '';
+}
+function durHours(iF,fF){
+ const mi=((Math.round(iF*1440)%1440)+1440)%1440;
+ const mf=((Math.round(fF*1440)%1440)+1440)%1440;
+ if(mi===mf)return 0;
+ let h=((mf-mi+1440)%1440)/60;
+ const effF=mf<=mi?mf+1440:mf;
+ if(mi<720&&effF>=780)h-=1;
+ return Math.max(0,h);
+}
+function capFrom(tope,hoja){
+ const a=[tope,hoja].filter(v=>v!=null&&isFinite(v)&&v>0);
+ return a.length?Math.min(...a):8;
+}
+function lev(a,b){
+ if(a===b)return 0;const m=a.length,n=b.length;if(!m)return n;if(!n)return m;
+ let p=Array.from({length:n+1},(_,i)=>i),q=new Array(n+1);
+ for(let i=1;i<=m;i++){q[0]=i;for(let j=1;j<=n;j++){const c=a[i-1]===b[j-1]?0:1;q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+c)};[p,q]=[q,p]}
+ return p[n];
 }
 
 async function parseFile(file){
@@ -123,6 +148,7 @@ async function parseFile(file){
    else if(t==='hora inicio'&&!hit.ini){hit.ini=c}
    else if(t==='hora fin'&&!hit.fin){hit.fin=c}
    else if(t==='total horas'&&!hit.tot){hit.tot=c}
+   else if(t==='tipo'&&!hit.tipo){hit.tipo=c}
   }
   if(hit.n&&hit.e&&hit.norm&&hit.ext){hr=r;col=hit}
  }
@@ -140,6 +166,7 @@ async function parseFile(file){
  }
  if(!date){const m=(file.name||'').match(/(\d{4}-\d{2}-\d{2})/);if(m)date=m[0]}
  if(!date)throw new Error('No encontré la fecha dentro del archivo ni en el nombre');
+ const cap=capFrom(tope,hoja);
 
  const rows=[];
  for(let r=hr+1;r<=ws.rowCount;r++){
@@ -148,20 +175,34 @@ async function parseFile(file){
   if(!name)continue;
   if(/^totales?$/i.test(name))break;
   const emp=String(val(row.getCell(col.e))||'').trim();
-  const iF=timeFrac(val(row.getCell(col.ini))),fF=timeFrac(val(row.getCell(col.fin)));
+  const iniVal=val(row.getCell(col.ini)),finVal=val(row.getCell(col.fin));
+  const iF=timeFrac(iniVal),fF=timeFrac(finVal);
+  const tRaw=col.tipo?norm(val(row.getCell(col.tipo))):'';
+  let tipo=(tRaw==='vacaciones'||tRaw==='estadia')?tRaw:'';
+  if(!tipo){
+   const iniT=norm(iniVal),finT=norm(finVal);
+   if(iniT.includes('vacacion')||finT.includes('vacacion'))tipo='vacaciones';
+   else if(iniT.includes('estadia')||finT.includes('estadia'))tipo='estadia';
+  }
+  if(tipo==='vacaciones'){
+   rows.push({n:name,e:emp,i:null,f:null,t:0,norm:0,ext:0,tipo});
+   continue;
+  }
   let n=num(val(row.getCell(col.norm))),x=num(val(row.getCell(col.ext)));
-  let t=col.tot?num(val(row.getCell(col.tot))):null;
-  if(iF!=null&&fF!=null&&t==null)t=(((fF-iF)%1)+1)%1*24;
+  let tot=col.tot?num(val(row.getCell(col.tot))):null;
+  if(tot==null){
+   if(iF!=null&&fF!=null)tot=durHours(iF,fF);
+   else if(n!=null||x!=null)tot=(n||0)+(x||0);
+  }
   if(n==null||x==null){
-   if(t!=null){
-    const top=tope==null?t:Math.min(t,tope);
-    if(x==null)x=Math.max(0,t-(tope==null?t:tope));
-    if(n==null)n=hoja==null?top:Math.min(top,hoja);
+   if(tot!=null){
+    if(n==null)n=Math.min(tot,cap);
+    if(x==null)x=Math.max(0,tot-cap);
    }
   }
-  if(iF==null&&fF==null&&n==null&&x==null)continue;
-  if(t==null&&(n!=null||x!=null))t=(n||0)+(x||0);
-  rows.push({n:name,e:emp,i:iF,f:fF,t:t,norm:n||0,ext:x||0});
+  if(iF==null&&fF==null&&tot==null&&n==null&&x==null&&tipo!=='estadia')continue;
+  if(tot==null&&(n!=null||x!=null))tot=(n||0)+(x||0);
+  rows.push({n:name,e:emp,i:iF,f:fF,t:tot||0,norm:n||0,ext:x||0,tipo});
  }
  if(!rows.length)throw new Error('El archivo no tiene trabajadores');
  return{date,rows};
@@ -182,23 +223,78 @@ async function addFiles(list){
  render();
 }
 
+function addToDate(d,r){
+ d.norm+=r.norm||0;d.ext+=r.ext||0;d.t+=r.t||0;
+ if(r.tipo){if(r.tipo==='vacaciones'||!d.tipo)d.tipo=r.tipo;else if(r.tipo==='estadia')d.tipo='estadia'}
+ if(r.i!=null&&r.f!=null){
+  const mi=Math.round(r.i*1440)%1440,mf=Math.round(r.f*1440)%1440;
+  const dur=(mf-mi+1440)%1440,end=mi+dur;
+  if(d.startMin==null||mi<d.startMin){d.startMin=mi;d.i=r.i}
+  if(d.endMin==null||end>d.endMin){d.endMin=end;d.f=r.f;d.fMin=mf}
+ }else if(r.i!=null){
+  const mi=Math.round(r.i*1440)%1440;
+  if(d.startMin==null||mi<d.startMin){d.startMin=mi;d.i=r.i}
+ }else if(r.f!=null){
+  const mf=Math.round(r.f*1440)%1440;
+  if(d.endMin==null||mf>d.endMin){d.endMin=mf;d.f=r.f;d.fMin=mf}
+ }
+}
+function mergeDate(dst,v){
+ dst.norm+=v.norm||0;dst.ext+=v.ext||0;dst.t+=v.t||0;
+ if(v.tipo){if(v.tipo==='vacaciones'||!dst.tipo)dst.tipo=v.tipo;else if(v.tipo==='estadia')dst.tipo='estadia'}
+ if(v.startMin!=null&&(dst.startMin==null||v.startMin<dst.startMin)){dst.startMin=v.startMin;dst.i=v.i}
+ if(v.endMin!=null&&(dst.endMin==null||v.endMin>dst.endMin)){dst.endMin=v.endMin;dst.f=v.f;dst.fMin=v.fMin}
+}
+function clusterWorkers(list){
+ const parent=list.map((_,i)=>i);
+ const find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
+ const union=(a,b)=>{a=find(a);b=find(b);if(a!==b)parent[b]=a};
+ for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+  if(norm(list[i].e)!==norm(list[j].e))continue;
+  const a=norm(list[i].n),b=norm(list[j].n);
+  if(a===b)continue;
+  const d=lev(a,b),mx=Math.max(a.length,b.length);
+  if((d===1&&mx>=5)||(d===2&&mx>=8&&a.slice(0,3)===b.slice(0,3)))union(i,j);
+ }
+ const groups=new Map();
+ list.forEach((w,i)=>{const root=find(i);if(!groups.has(root))groups.set(root,[]);groups.get(root).push(w)});
+ return[...groups.values()];
+}
 function consolidate(){
  const dates=[...new Set(files.map(f=>f.date))].sort();
  const map=new Map();
  for(const f of files)for(const r of f.rows){
-  const k=norm(r.n)+'\u0000'+norm(r.e);
-  let w=map.get(k);
-  if(!w){w={n:r.n,e:r.e,d:{}};map.set(k,w)}
+  const key=norm(r.n)+'\u0000'+norm(r.e);
+  let w=map.get(key);
+  if(!w){w={key,n:r.n,e:r.e,count:0,d:{}};map.set(key,w)}
   if(!w.e&&r.e)w.e=r.e;
-  const d=w.d[f.date]||(w.d[f.date]={norm:0,ext:0});
-  d.norm+=r.norm||0;d.ext+=r.ext||0;
+  w.count++;
+  const d=w.d[f.date]||(w.d[f.date]={norm:0,ext:0,t:0,i:null,f:null,startMin:null,endMin:null,fMin:null,tipo:''});
+  addToDate(d,r);
  }
- const workers=[...map.values()].sort((a,b)=>(a.e||'').localeCompare(b.e||'','es')||a.n.localeCompare(b.n,'es'));
- return{dates,workers};
+ const groups=clusterWorkers([...map.values()]);
+ const workers=[],merged=[];
+ for(const g of groups){
+  if(g.length===1){workers.push(g[0]);continue}
+  g.sort((a,b)=>b.count-a.count||a.n.localeCompare(b.n,'es'));
+  const base={key:g[0].key,n:g[0].n,e:g[0].e,count:0,d:{}},aliases=[];
+  for(const w of g){
+   base.count+=w.count;
+   if(w!==g[0])aliases.push(w.n);
+   for(const [date,v] of Object.entries(w.d)){
+    const dst=base.d[date]||(base.d[date]={norm:0,ext:0,t:0,i:null,f:null,startMin:null,endMin:null,fMin:null,tipo:''});
+    mergeDate(dst,v);
+   }
+  }
+  if(aliases.length)merged.push({to:base.n,from:aliases});
+  workers.push(base);
+ }
+ workers.sort((a,b)=>(a.e||'').localeCompare(b.e||'','es')||a.n.localeCompare(b.n,'es'));
+ return{dates,workers,merged};
 }
 
 function render(){
- const {dates,workers}=consolidate();
+ const {dates,workers,merged}=consolidate();
  $('#files').textContent='';
  files.forEach(f=>{
   const chip=document.createElement('div');chip.className='chip';
@@ -209,171 +305,341 @@ function render(){
  });
  const has=files.length>0;
  $('#bclear').disabled=!has;$('#bxl').disabled=!has||!dates.length;
+ const note=$('#note');
+ note.textContent=merged.length
+  ?'Nombres parecidos unificados: '+merged.slice(0,4).map(m=>m.from.join(' / ')+' → '+m.to).join('; ')+(merged.length>4?' …':'')
+  :'';
  const tbl=$('#prev'),thead=tbl.querySelector('thead'),tbody=tbl.querySelector('tbody'),tfoot=tbl.querySelector('tfoot');
  thead.textContent='';tbody.textContent='';tfoot.textContent='';
  if(!has||!dates.length){$('#empty').hidden=false;tbl.hidden=true;return}
  $('#empty').hidden=true;tbl.hidden=false;
  $('#drop').textContent='Arrastra más Excel o usa Elegir Excel.';
- // headers
  const h1=document.createElement('tr'),h2=document.createElement('tr');
- const th=(txt,cls)=>{const e=document.createElement('th');e.textContent=txt;if(cls)e.className=cls;return e};
+ const th=(txt,cls)=>{const e=document.createElement('th');e.textContent=txt;e.scope='col';if(cls)e.className=cls;return e};
  const c1=th('Empresa','fix');c1.rowSpan=2;const c2=th('Nombre','fix2');c2.rowSpan=2;
  h1.append(c1,c2);
  dates.forEach(d=>{h1.appendChild(th(d,'grp'))});
  dates.forEach(()=>{h2.appendChild(th('Normales','sub'));h2.appendChild(th('Extras','sub'))});
  thead.append(h1,h2);
- // body
  const td=(v,cls)=>{const e=document.createElement('td');e.textContent=v;if(cls)e.className=cls;return e};
  workers.forEach(w=>{
   const tr=document.createElement('tr');
   tr.appendChild(td(w.e||'','fix'));tr.appendChild(td(w.n,'fix2'));
   dates.forEach(d=>{
    const v=w.d[d];
-   const n=v?v.norm:null,x=v?v.ext:null;
-   tr.appendChild(td(n==null?'':fmtN(n),'n'+(n===0?' zero':'')));
-   tr.appendChild(td(x==null?'':fmtN(x),'x'+(x>0?'':' zero')));
+   if(v&&v.tipo==='vacaciones'){
+    const cn=td('VAC','n vac');cn.title='Vacaciones';
+    tr.appendChild(cn);tr.appendChild(td('','x'));
+   }else{
+    const n=v?v.norm:null,x=v?v.ext:null;
+    tr.appendChild(td(n==null?'':fmtN(n),'n'+(n===0?' zero':'')));
+    tr.appendChild(td(x==null?'':fmtN(x),'x'+(x>0?'':' zero')));
+   }
   });
   tbody.appendChild(tr);
  });
- // totals
  const ft=document.createElement('tr');ft.appendChild(td('Total','fix'));ft.appendChild(td('','fix2'));
  dates.forEach(d=>{
   let sn=0,sx=0;
-  workers.forEach(w=>{const v=w.d[d];if(v){sn+=v.norm;sx+=v.ext}});
+  workers.forEach(w=>{const v=w.d[d];if(v&&v.tipo!=='vacaciones'){sn+=v.norm;sx+=v.ext}});
   ft.appendChild(td(fmtN(sn),'n'));ft.appendChild(td(fmtN(sx),'x'+(sx>0?'':' zero')));
  });
  tfoot.appendChild(ft);
+}
+
+const DAYS=['LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO','DOMINGO'];
+const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))};
+const iso=d=>d.toISOString().slice(0,10);
+const xd=d=>(d.getTime()-Date.UTC(1899,11,30))/86400000;
+const addDays=(d,n)=>new Date(d.getTime()+n*86400000);
+function mondayOf(d){const dow=d.getUTCDay();return addDays(d,-((dow+6)%7))}
+function isoWeek(date){
+ const d=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()));
+ const day=d.getUTCDay()||7;
+ d.setUTCDate(d.getUTCDate()+4-day);
+ const y0=new Date(Date.UTC(d.getUTCFullYear(),0,1));
+ return Math.ceil((((d-y0)/86400000)+1)/7);
+}
+function turnoDe(iF,fF){
+ if(iF==null&&fF==null)return '';
+ const mi=iF==null?null:((Math.round(iF*1440)%1440)+1440)%1440;
+ const mf=fF==null?null:((Math.round(fF*1440)%1440)+1440)%1440;
+ if(mi!=null){
+  if(mi>=1140||mi<240)return 'NOC';
+  if(mi<720)return 'DIU';
+  return 'MIX';
+ }
+ return mf<720?'NOC':'DIU';
+}
+function turnoFormula(ci,cf,r){
+ const e=`Detalle!${ci}${r}`,x=`Detalle!${cf}${r}`;
+ return `IF(AND(ISNUMBER(${e}),${e}>=TIME(19,0,0)),"NOC",IF(AND(ISNUMBER(${e}),${e}<TIME(4,0,0)),"NOC",IF(AND(ISNUMBER(${e}),${e}<TIME(12,0,0)),"DIU",IF(AND(ISNUMBER(${e}),${e}<TIME(19,0,0)),"MIX",IF(AND(ISNUMBER(${x}),${x}<TIME(12,0,0)),"NOC",IF(OR(ISNUMBER(${e}),ISNUMBER(${x})),"DIU",""))))))`;
 }
 
 async function exportar(){
  if(typeof ExcelJS==='undefined'){toast('No se pudo cargar el exportador');return}
  const {dates,workers}=consolidate();
  if(!files.length||!dates.length){toast('Carga al menos un Excel');return}
- const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Consolidado',{views:[{state:'frozen',xSplit:2,ySplit:3}]});
- const total=2+dates.length*2,navy='FF111111',line={style:'thin',color:{argb:'FFD6D6D6'}},bd={top:line,left:line,bottom:line,right:line};
- const styleH=c=>{c.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=bd};
- const cw=[{width:26},{width:28}];
- dates.forEach(()=>cw.push({width:18},{width:17}));
- ws.columns=cw;
- const last=colL(total);
- ws.mergeCells('A1:'+last+'1');ws.getCell('A1').value='Consolidado de horas por trabajador';
- ws.getCell('A1').font={name:'Calibri',size:17,bold:true};ws.getRow(1).height=30;
- // header rows 2-3
- ws.getCell(2,1).value='Empresa';ws.getCell(2,2).value='Nombre';
- for(let i=0;i<dates.length;i++){
-  const c=3+i*2;
-  ws.getCell(2,c).value=dates[i];
-  ws.getCell(3,c).value='Horas normales';
-  ws.getCell(3,c+1).value='Horas extras';
+ const wb=new ExcelJS.Workbook();
+ const thin={style:'thin',color:{argb:'FFBFBFBF'}},bd={top:thin,left:thin,bottom:thin,right:thin};
+ function paint(sheet,r,c,o){
+  const cell=sheet.getCell(r,c);
+  if(o.fill)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.fill}};
+  cell.font={name:'Calibri',size:o.size||9,bold:!!o.bold,color:{argb:o.color||'FF111111'}};
+  cell.alignment={horizontal:o.align||'center',vertical:'middle'};
+  if(o.border!==false)cell.border=bd;
+  if(o.numFmt)cell.numFmt=o.numFmt;
+  return cell;
  }
- for(let r=2;r<=3;r++)for(let c=1;c<=total;c++)styleH(ws.getCell(r,c));
- ws.mergeCells('A2:A3');ws.mergeCells('B2:B3');
- for(let i=0;i<dates.length;i++){const c=colL(3+i*2);ws.mergeCells(c+'2:'+colL(4+i*2)+'2')}
- ws.getRow(2).height=24;ws.getRow(3).height=28;
- // worker rows
- const r0=4;
- workers.forEach((w,k)=>{
-  const r=r0+k,row=ws.getRow(r);
-  row.getCell(1).value=w.e||null;row.getCell(2).value=w.n;
-  for(let i=0;i<dates.length;i++){
-   const v=w.d[dates[i]],c=3+i*2;
-   if(v){
-    row.getCell(c).value=Math.round(v.norm*100)/100;
-    row.getCell(c+1).value=Math.round(v.ext*100)/100;
+ function mergePaint(sheet,r1,c1,r2,c2,o){
+  for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++)paint(sheet,r,c,o);
+  if(r1!==r2||c1!==c2){
+   const addr=sheet.getCell(r1,c1).address+':'+sheet.getCell(r2,c2).address;
+   sheet.mergeCells(addr);
+  }
+  return sheet.getCell(r1,c1);
+ }
+
+ // ---- TERCERIZADO (PLANTILLA2026) ----
+ const first=mondayOf(pd(dates[0])),last=mondayOf(pd(dates[dates.length-1]));
+ const weeks=[];for(let w=first;w<=last;w=addDays(w,7))weeks.push(w);
+ const wk=weeks.length,totalCols=3+wk*24;
+ const dateCol={};dates.forEach((dt,i)=>{dateCol[dt]=3+i*5});
+ const ws=wb.addWorksheet('TERCERIZADO (PLANTILLA2026)',{views:[{state:'frozen',xSplit:3,ySplit:0,showGridLines:false,zoomScale:85}]});
+ ws.properties.outlineLevelCol=1;
+ ws.getColumn(1).width=18.6;ws.getColumn(2).width=34;ws.getColumn(3).width=27.4;
+ weeks.forEach((mon,i)=>{
+  const b=4+i*24;
+  ws.getColumn(b).width=i===0?15.9:14.4;
+  for(let d=0;d<7;d++){
+   const dc=b+1+d*3,w=[6.6,8.4,7.6];
+   for(let j=0;j<3;j++){
+    const col=ws.getColumn(dc+j);
+    col.width=w[j];col.outlineLevel=1;
+    Object.defineProperty(col,'collapsed',{value:false,configurable:true});
    }
   }
-  for(let c=1;c<=total;c++){
-   const cell=row.getCell(c);cell.border=bd;cell.font={name:'Calibri',size:11};
-   if(c>2){cell.alignment={horizontal:'center'};cell.numFmt='0.00'}
-  }
-  row.getCell(1).alignment={horizontal:'left',vertical:'middle'};
-  row.getCell(2).alignment={horizontal:'left',vertical:'middle'};
+  ws.getColumn(b+22).width=13.1;ws.getColumn(b+23).width=14.4;
  });
- // totals
- const rt=r0+workers.length,tr=ws.getRow(rt);
- tr.getCell(1).value='Total';
- ws.mergeCells('A'+rt+':B'+rt);
- for(let i=0;i<dates.length;i++){
-  const c=3+i*2,L=colL(c),L2=colL(c+1);
-  let sn=0,sx=0;workers.forEach(w=>{const v=w.d[dates[i]];if(v){sn+=v.norm;sx+=v.ext}});
-  tr.getCell(c).value={formula:`SUM(${L}${r0}:${L}${rt-1})`,result:Math.round(sn*100)/100};
-  tr.getCell(c+1).value={formula:`SUM(${L2}${r0}:${L2}${rt-1})`,result:Math.round(sx*100)/100};
- }
- for(let c=1;c<=total;c++){
-  const cell=tr.getCell(c);cell.border=bd;cell.numFmt=c>2?'0.00':undefined;
-  cell.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};
-  cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};
-  cell.alignment={horizontal:c>2?'center':'left',vertical:'middle'};
- }
- tr.height=24;
+ [30,20.1,21,21.95,13.5,21,18.95,24.95].forEach((h,i)=>{ws.getRow(i+1).height=h});
+ [1,2,3].forEach(r=>{ws.getCell(r,1).font={name:'Calibri',size:16,bold:true,color:{argb:'FF1F4E79'}}});
+ const numFmt='0.0;\\-0.0;"-"';
+ weeks.forEach((mon,wi)=>{
+  const b=4+wi*24,num=isoWeek(mon);
+  const h=mergePaint(ws,4,b+22,4,b+23,{fill:'FF1F4E79',color:'FFFFFFFF',bold:true,size:12});
+  h.value='SEMANA #'+num;
+  paint(ws,5,b+22,{bold:true,size:9,color:'FF595959'}).value='DEL: ↓';
+  paint(ws,5,b+23,{bold:true,size:9,color:'FF595959'}).value='AL: ↓';
+  for(let d=0;d<7;d++){
+   const dc=b+1+d*3;
+   mergePaint(ws,6,dc,6,dc+2,{fill:'FF2E75B6',color:'FFFFFFFF',bold:true,size:11}).value=DAYS[d];
+   mergePaint(ws,7,dc,7,dc+2,{fill:'FFBDD7EE',color:'FF1F4E79',bold:true,size:9,numFmt:'mm-dd-yy'}).value=xd(addDays(mon,d));
+  }
+  paint(ws,6,b+22,{fill:'FF002060',color:'FFFFFFFF',bold:true,size:10,numFmt:'dd/mm/yyyy'}).value=xd(mon);
+  paint(ws,6,b+23,{fill:'FF002060',color:'FFFFFFFF',bold:true,size:10,numFmt:'dd/mm/yyyy'}).value=xd(addDays(mon,6));
+  mergePaint(ws,7,b+22,7,b+23,{fill:'FF1F4E79',color:'FFFFFFFF',bold:true,size:10}).value='HRS GENERADAS';
+ });
+ const head={fill:'FF203864',color:'FFFFFFFF',bold:true,size:9};
+ paint(ws,8,1,head).value='EMPRESA';
+ paint(ws,8,2,head).value='NOMBRE Y APELLIDOS';
+ paint(ws,8,3,head).value='LUGAR DE TRABAJO';
+ weeks.forEach((mon,wi)=>{
+  const b=4+wi*24;
+  paint(ws,8,b,head).value='AREA SEM '+isoWeek(mon);
+  for(let d=0;d<7;d++){
+   const dc=b+1+d*3;
+   ['TURNO','HRS ORD','HRS EXT'].forEach((h,j)=>{paint(ws,8,dc+j,head).value=h});
+  }
+  paint(ws,8,b+22,head).value='TOTAL ORD';
+  paint(ws,8,b+23,head).value='TOTAL EXTR';
+ });
+ const r0=9;
+ workers.forEach((w,wi)=>{
+  const r=r0+wi,dr=4+wi;
+  for(let c=1;c<=totalCols;c++){
+   const cell=ws.getCell(r,c);cell.border=bd;cell.font={name:'Calibri',size:9};cell.alignment={horizontal:'center',vertical:'middle'};
+  }
+  ws.getCell(r,1).value=w.e||null;ws.getCell(r,1).alignment={horizontal:'left',vertical:'middle'};
+  ws.getCell(r,2).value=w.n;ws.getCell(r,2).alignment={horizontal:'center',vertical:'middle'};
+  ws.getCell(r,3).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F2F2'}};
+  ws.getCell(r,4).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F2F2'}};
+  weeks.forEach((mon,wi2)=>{
+   const b=4+wi2*24,ordCols=[],extCols=[];
+   let so=0,se=0;
+   for(let d=0;d<7;d++){
+    const dc=b+1+d*3,date=iso(addDays(mon,d)),v=w.d[date];
+    ordCols.push(colL(dc+1)+r);extCols.push(colL(dc+2)+r);
+    const tc=ws.getCell(r,dc),oc=ws.getCell(r,dc+1),ec=ws.getCell(r,dc+2);
+    oc.numFmt=numFmt;ec.numFmt=numFmt;
+    if(dateCol[date]==null)continue;
+    const ci=colL(dateCol[date]),cf=colL(dateCol[date]+1),cn=colL(dateCol[date]+3),ce=colL(dateCol[date]+4);
+    let tv='',nv='',xv='';
+    if(v){
+     tv=turnoDe(v.i,v.f);
+     if(v.tipo!=='vacaciones'&&v.i!=null&&v.f!=null){
+      const tt=Math.round(durHours(v.i,v.f)*100)/100;
+      nv=Math.round(Math.min(tt,8)*100)/100;xv=Math.round(Math.max(0,tt-8)*100)/100;
+      so+=nv;se+=xv;
+     }
+    }
+    tc.value={formula:turnoFormula(ci,cf,dr),result:tv};
+    oc.value={formula:`IF(Detalle!${cn}${dr}="","",Detalle!${cn}${dr})`,result:nv};
+    ec.value={formula:`IF(Detalle!${ce}${dr}="","",Detalle!${ce}${dr})`,result:xv};
+   }
+   const zo=ws.getCell(r,b+22),ze=ws.getCell(r,b+23);
+   zo.value={formula:'SUM('+ordCols.join(',')+')',result:Math.round(so*100)/100};
+   ze.value={formula:'SUM('+extCols.join(',')+')',result:Math.round(se*100)/100};
+   [zo,ze].forEach(cell=>{
+    cell.numFmt=numFmt;cell.font={name:'Calibri',size:9,bold:true,color:{argb:'FF806000'}};
+    cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};
+    cell.alignment={horizontal:'center',vertical:'middle'};cell.border=bd;
+   });
+  });
+  ws.getRow(r).height=18;
+ });
+ const tr=r0+workers.length,lastData=tr-1;
+ const tl=ws.getCell(tr,1);tl.value='TOTALES';tl.font={name:'Bahnschrift Light SemiCondensed',size:11};tl.alignment={horizontal:'center',vertical:'middle'};
+ for(let c=2;c<=totalCols;c++){const cell=ws.getCell(tr,c);cell.border=bd;cell.font={name:'Calibri',size:9}}
+ weeks.forEach((mon,wi)=>{
+  const b=4+wi*24;
+  for(let d=0;d<7;d++){
+   const dc=b+1+d*3;
+   const tcell=paint(ws,tr,dc,{fill:'FFD6DCE5',bold:true,size:10});
+   const oc=paint(ws,tr,dc+1,{fill:'FFD6DCE5',bold:true,size:10,numFmt:'0;\\-0;"-"'});
+   const ec=paint(ws,tr,dc+2,{fill:'FFD6DCE5',bold:true,size:10,numFmt:'0;\\-0;"-"'});
+   const date=iso(addDays(mon,d));
+   if(dateCol[date]!=null){
+    let ocnt=0,ecnt=0;
+    workers.forEach(w=>{const v=w.d[date];if(v&&v.tipo!=='vacaciones'&&v.i!=null&&v.f!=null){const tt=durHours(v.i,v.f);if(Math.min(tt,8)>0)ocnt++;if(Math.max(0,tt-8)>0)ecnt++}});
+    const ocL=colL(dc+1),ecL=colL(dc+2);
+    oc.value={formula:`COUNTIF(${ocL}${r0}:${ocL}${lastData},">0")`,result:ocnt};
+    ec.value={formula:`COUNTIF(${ecL}${r0}:${ecL}${lastData},">0")`,result:ecnt};
+   }else{oc.value=0;ec.value=0}
+  }
+  const wo=paint(ws,tr,b+22,{fill:'FF203864',color:'FFFFFFFF',bold:true,size:10,numFmt:'0;\\-0;"-"'});
+  const we=paint(ws,tr,b+23,{fill:'FF203864',color:'FFFFFFFF',bold:true,size:10});
+  let cnt=0;
+  workers.forEach(w=>{let s=0;for(let d=0;d<7;d++){const v=w.d[iso(addDays(mon,d))];if(v&&v.tipo!=='vacaciones'&&v.i!=null&&v.f!=null)s+=Math.min(durHours(v.i,v.f),8)}if(s>0)cnt++});
+  wo.value={formula:`COUNTIF(${colL(b+22)}${r0}:${colL(b+22)}${lastData},">0")`,result:cnt};
+  we.value='PERSONAS';
+ });
+ ws.getRow(tr).height=22;
+ let cfp=1;
+ const cfExt={fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFED7D31'}},font:{bold:true,color:{argb:'FF111111'}}};
+ const cfMulti={fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFFEB9C'}},font:{bold:true,color:{argb:'FF7F6000'}}};
+ const cfLow={fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFFC7CE'}},font:{bold:true,color:{argb:'FF9C0006'}}};
+ weeks.forEach((mon,wi)=>{
+  const b=4+wi*24,first=colL(b+1),last=colL(b+19);
+  for(let d=0;d<7;d++){
+   const ec=colL(b+1+d*3+2);
+   ws.addConditionalFormatting({ref:`${ec}${r0}:${ec}${lastData}`,rules:[
+    {type:'cellIs',operator:'greaterThan',formulae:['0'],priority:cfp++,style:cfExt}
+   ]});
+  }
+  const zo=colL(b+22),dayR=`$${first}${r0}:$${last}${r0}`,totR=`$${zo}${r0}`;
+  const multi=`((COUNTIF(${dayR},"DIU")>0)+(COUNTIF(${dayR},"NOC")>0)+(COUNTIF(${dayR},"MIX")>0))>1`;
+  const low=`OR(AND(COUNTIF(${dayR},"DIU")>0,IFERROR(1*${totR},0)<48),AND(COUNTIF(${dayR},"NOC")>0,IFERROR(1*${totR},0)<42),AND(COUNTIF(${dayR},"MIX")>0,IFERROR(1*${totR},0)<45))`;
+  ws.addConditionalFormatting({ref:`${zo}${r0}:${zo}${lastData}`,rules:[
+   {type:'expression',formulae:[multi],priority:cfp++,style:cfMulti},
+   {type:'expression',formulae:[low],priority:cfp++,style:cfLow}
+  ]});
+ });
  ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
 
- // second sheet: detail with entry/exit times
- const wd=wb.addWorksheet('Detalle',{views:[{state:'frozen',xSplit:2,ySplit:3}]});
- const perCols=5,dtot=2+dates.length*perCols,dlast=colL(dtot);
- const dcw=[{width:26},{width:28}];
- dates.forEach(()=>dcw.push({width:14},{width:14},{width:13},{width:17},{width:16}));
- wd.columns=dcw;
- wd.mergeCells('A1:'+dlast+'1');wd.getCell('A1').value='Detalle de horas: entrada y salida por día';
- wd.getCell('A1').font={name:'Calibri',size:17,bold:true};wd.getRow(1).height=30;
+ // ---- Detalle ----
+ const wd=wb.addWorksheet('Detalle',{views:[{state:'frozen',xSplit:2,ySplit:3,zoomScale:70}]});
+ const perCols=5,dtot=2+dates.length*perCols;
+ wd.getColumn(1).width=17.1;wd.getColumn(2).width=28;
+ dates.forEach((_,i)=>{const c=3+i*perCols;wd.getColumn(c).width=14;wd.getColumn(c+1).width=12.5;wd.getColumn(c+2).width=13;wd.getColumn(c+3).width=17;wd.getColumn(c+4).width=16});
+ for(let c=1;c<=dtot;c++)paint(wd,1,c,{bold:true,size:17,border:false});
+ const title=mergePaint(wd,1,1,1,dtot,{bold:true,size:17,border:false});
+ title.value=':';
+ wd.getRow(1).height=30;
+ const dark={fill:'FF111111',color:'FFFFFFFF',bold:true,size:11};
+ mergePaint(wd,2,1,3,1,dark).value='Empresa';
+ mergePaint(wd,2,2,3,2,dark).value='Nombre';
  const dsubs=['Hora entrada','Hora salida','Total horas','Horas normales','Horas extras'];
- wd.getCell(2,1).value='Empresa';wd.getCell(2,2).value='Nombre';
- dates.forEach((d,i)=>{
+ dates.forEach((date,i)=>{
   const c=3+i*perCols;
-  wd.getCell(2,c).value=d;
-  dsubs.forEach((h,j)=>wd.getCell(3,c+j).value=h);
+  mergePaint(wd,2,c,2,c+4,dark).value=date;
+  dsubs.forEach((h,j)=>{paint(wd,3,c+j,dark).value=h});
  });
- for(let r=2;r<=3;r++)for(let c=1;c<=dtot;c++)styleH(wd.getCell(r,c));
- wd.mergeCells('A2:A3');wd.mergeCells('B2:B3');
- for(let i=0;i<dates.length;i++){const c=colL(3+i*perCols);wd.mergeCells(c+'2:'+colL(2+i*perCols+perCols)+'2')}
  wd.getRow(2).height=24;wd.getRow(3).height=28;
- // aggregate detail per worker and date: earliest entry, latest exit, summed hours
- const dmap=new Map();
- files.forEach(f=>f.rows.forEach(r=>{
-  const k=norm(r.n)+'\u0000'+norm(r.e);
-  let w=dmap.get(k);if(!w){w={};dmap.set(k,w)}
-  let v=w[f.date];if(!v)v=w[f.date]={i:null,f:null,t:0,norm:0,ext:0};
-  if(r.i!=null&&(v.i==null||r.i<v.i))v.i=r.i;
-  if(r.f!=null&&(v.f==null||r.f>v.f))v.f=r.f;
-  v.t+=r.t||0;v.norm+=r.norm||0;v.ext+=r.ext||0;
- }));
  const dr0=4;
- workers.forEach((w,k)=>{
-  const r=dr0+k,row=wd.getRow(r),dm=dmap.get(norm(w.n)+'\u0000'+norm(w.e))||{};
-  row.getCell(1).value=w.e||null;row.getCell(2).value=w.n;
-  for(let i=0;i<dates.length;i++){
-   const v=dm[dates[i]],c=3+i*perCols;
-   if(v){
-    row.getCell(c).value=v.i;row.getCell(c).numFmt='hh:mm';
-    row.getCell(c+1).value=v.f;row.getCell(c+1).numFmt='hh:mm';
-    row.getCell(c+2).value=Math.round(v.t*100)/100;row.getCell(c+2).numFmt='0.00';
-    row.getCell(c+3).value=Math.round(v.norm*100)/100;row.getCell(c+3).numFmt='0.00';
-    row.getCell(c+4).value=Math.round(v.ext*100)/100;row.getCell(c+4).numFmt='0.00';
-   }
-  }
+ workers.forEach((w,wi)=>{
+  const r=dr0+wi;
   for(let c=1;c<=dtot;c++){
-   const cell=row.getCell(c);cell.border=bd;cell.font={name:'Calibri',size:11};
-   cell.alignment={horizontal:c<=2?'left':'center',vertical:'middle'};
+   const cell=wd.getCell(r,c);cell.border=bd;cell.font={name:'Calibri',size:11};
+   cell.alignment={horizontal:c===1?'left':'center',vertical:'middle'};
   }
+  wd.getCell(r,1).value=w.e||null;wd.getCell(r,2).value=w.n;
+  dates.forEach((date,i)=>{
+   const c=3+i*perCols,v=w.d[date];
+   const ci=wd.getCell(r,c),cf=wd.getCell(r,c+1),ct=wd.getCell(r,c+2),cn=wd.getCell(r,c+3),ce=wd.getCell(r,c+4);
+   let has=false,tv='',nv='',xv='';
+   if(v){
+    if(v.tipo==='vacaciones'){
+     ci.value='VACACIONES';cf.value='VACACIONES';
+     [ci,cf].forEach(cell=>{cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFDDEBF7'}}});
+    }else{
+     if(v.i!=null){ci.value=v.i;ci.numFmt='hh:mm'}
+     else if(v.tipo==='estadia')ci.value='ESTADIA';
+     if(v.f!=null){cf.value=v.f;cf.numFmt='hh:mm'}
+     else if(v.tipo==='estadia')cf.value='ESTADIA';
+     if(v.tipo==='estadia'){
+      [ci,cf].forEach(cell=>{if(cell.value!=='ESTADIA')cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8F3FF'}}});
+     }else{
+      if(v.i==null)ci.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFE7A3'}};
+      if(v.f==null)cf.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFE7A3'}};
+     }
+     if(v.tipo!=='vacaciones'&&v.i!=null&&v.f!=null){
+      has=true;
+      const tt=Math.round(durHours(v.i,v.f)*100)/100;
+      tv=tt;nv=Math.round(Math.min(tt,8)*100)/100;xv=Math.round(Math.max(0,tt-8)*100)/100;
+     }
+    }
+   }
+   const ciL=colL(c),cfL=colL(c+1),ctL=colL(c+2);
+   ct.value={formula:`IF(OR(NOT(ISNUMBER(${ciL}${r})),NOT(ISNUMBER(${cfL}${r}))),"",ROUND(MOD(${cfL}${r}-${ciL}${r},1)*24-IF(AND(${ciL}${r}<TIME(12,0,0),OR(${cfL}${r}>=TIME(13,0,0),${cfL}${r}<${ciL}${r})),1,0),2))`,result:has?tv:''};
+   ct.numFmt='0.00';
+   cn.value={formula:`IF(${ctL}${r}="","",MIN(${ctL}${r},8))`,result:has?nv:''};
+   cn.numFmt='0.00';
+   ce.value={formula:`IF(${ctL}${r}="","",MAX(${ctL}${r}-8,0))`,result:has?xv:''};
+   ce.numFmt='0.00';
+  });
+  wd.getRow(r).height=18;
  });
- const drt=dr0+workers.length,dtr=wd.getRow(drt);
- dtr.getCell(1).value='Total';wd.mergeCells('A'+drt+':B'+drt);
- for(let i=0;i<dates.length;i++){
+ const drt=dr0+workers.length,lastRow=drt-1;
+ mergePaint(wd,drt,1,drt,2,{fill:'FF111111',color:'FFFFFFFF',bold:true,size:11,align:'left'}).value='Total';
+ for(let c=3;c<=dtot;c++)paint(wd,drt,c,{fill:'FF111111',color:'FFFFFFFF',bold:true,size:11});
+ dates.forEach((date,i)=>{
   const c=3+i*perCols;
   let st=0,sn=0,sx=0;
-  workers.forEach(w=>{const v=(dmap.get(norm(w.n)+'\u0000'+norm(w.e))||{})[dates[i]];if(v){st+=v.t;sn+=v.norm;sx+=v.ext}});
-  [[c+2,st],[c+3,sn],[c+4,sx]].forEach(([cc,val])=>{
-   const L=colL(cc);dtr.getCell(cc).value={formula:`SUM(${L}${dr0}:${L}${drt-1})`,result:Math.round(val*100)/100};
+  workers.forEach(w=>{const v=w.d[date];if(v&&v.tipo!=='vacaciones'&&v.i!=null&&v.f!=null){const tt=Math.round(durHours(v.i,v.f)*100)/100;st+=tt;sn+=Math.min(tt,8);sx+=Math.max(0,tt-8)}});
+  [[c+2,st],[c+3,sn],[c+4,sx]].forEach(([cc,vv])=>{
+   const cell=wd.getCell(drt,cc);
+   cell.value={formula:`SUM(${colL(cc)}${dr0}:${colL(cc)}${lastRow})`,result:Math.round(vv*100)/100};
+   cell.numFmt='0.00';
   });
- }
- for(let c=1;c<=dtot;c++){
-  const cell=dtr.getCell(c);cell.border=bd;
-  cell.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};
-  cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};
-  cell.alignment={horizontal:c<=2?'left':'center',vertical:'middle'};
- }
- dtr.height=24;
+ });
+ wd.getRow(drt).height=20;
  wd.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
+
+ const wc=wb.addWorksheet('BD_CATEGORIAS',{views:[{state:'frozen',ySplit:1,showGridLines:false,zoomScale:100}]});
+ wc.getColumn(1).width=34;wc.getColumn(2).width=30;wc.getColumn(3).width=12;
+ const catHead={fill:'FF1F4E79',color:'FFFFFFFF',bold:true,size:11};
+ ['EMPRESAS','LUGAR DE TRABAJO','TURNOS'].forEach((h,i)=>{paint(wc,1,i+1,catHead).value=h});
+ wc.getRow(1).height=24;
+ const empList=[...new Set(workers.map(w=>w.e).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+ const lugares=['CALDERA','CALIDAD','ENVASADO','EXTRACCION','LABORATORIO','LOGISTICA','MANTECA','PLANTA','PLANTA_AB','SERVICIOS_GENERALES'];
+ empList.forEach((v,i)=>{paint(wc,i+2,1,{size:11,align:'left'}).value=v});
+ lugares.forEach((v,i)=>{paint(wc,i+2,2,{size:11,align:'left'}).value=v});
+ ['DIU','NOC','MIX'].forEach((v,i)=>{paint(wc,i+2,3,{size:11}).value=v});
+ const val=(sheet,range,formula,title,error)=>sheet.dataValidations.add(range,{type:'list',allowBlank:true,showErrorMessage:true,errorTitle:title,error,formulae:[formula]});
+ val(ws,'A9:A500','BD_CATEGORIAS!$A$2:$A$100','Empresa','Elige una empresa de BD_CATEGORIAS.');
+ val(ws,'C9:C500','BD_CATEGORIAS!$B$2:$B$11','Lugar de trabajo','Elige un lugar de BD_CATEGORIAS.');
+ val(wd,'A4:A500','BD_CATEGORIAS!$A$2:$A$100','Empresa','Elige una empresa de BD_CATEGORIAS.');
+ wb.calcProperties.fullCalcOnLoad=true;
 
  const buf=await wb.xlsx.writeBuffer();
  const range=dates.length>1?dates[0]+'_a_'+dates[dates.length-1]:dates[0];
